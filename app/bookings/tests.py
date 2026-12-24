@@ -1,3 +1,344 @@
-from django.test import TestCase
+import threading
+from datetime import timedelta
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.db import connection
+from django.http import Http404
+from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from events.tests import make_event
+
+from . import services
+from .models import Booking
+
+User = get_user_model()
+S = Booking.Status
+
+
+def make_user(name="pembeli", **kwargs):
+    return User.objects.create_user(name, email=f"{name}@example.com", password="x", **kwargs)
+
+
+def expire(booking):
+    Booking.objects.filter(pk=booking.pk).update(
+        expires_at=timezone.now() - timedelta(minutes=1)
+    )
+
+
+class ServiceTests(TestCase):
+    def setUp(self):
+        self.user = make_user()
+        self.event = make_event(capacity=10, price=100000)
+
+    def quota(self):
+        self.event.refresh_from_db()
+        return self.event.quota
+
+    # --- membuat booking ---
+    def test_create_reduces_quota_and_computes_total(self):
+        b = services.create_booking(self.user, self.event.pk, 3)
+        self.assertEqual(self.quota(), 7)
+        self.assertEqual(b.unit_price, 100000)
+        self.assertEqual(b.total_price, 300000)
+        self.assertEqual(b.status, S.PENDING)
+        self.assertTrue(b.booking_code.startswith("TKT-"))
+        self.assertGreater(b.expires_at, timezone.now())
+
+    def test_invalid_quantity_is_rejected(self):
+        for qty in (0, -1, -5, 6, 999):
+            with self.subTest(qty=qty):
+                with self.assertRaises(services.BookingError):
+                    services.create_booking(self.user, self.event.pk, qty)
+        self.assertEqual(self.quota(), 10)
+        self.assertEqual(Booking.objects.count(), 0)
+
+    def test_insufficient_quota_is_rejected(self):
+        small = make_event(capacity=2, title="Kecil")
+        with self.assertRaises(services.BookingError):
+            services.create_booking(self.user, small.pk, 3)
+        small.refresh_from_db()
+        self.assertEqual(small.quota, 2)
+
+    def test_last_ticket_can_be_bought_then_sold_out(self):
+        one = make_event(capacity=1, title="Satu")
+        services.create_booking(self.user, one.pk, 1)
+        with self.assertRaises(services.BookingError):
+            services.create_booking(make_user("lain"), one.pk, 1)
+        one.refresh_from_db()
+        self.assertEqual(one.quota, 0)
+
+    def test_inactive_event_cannot_be_booked(self):
+        self.event.is_active = False
+        self.event.save()
+        with self.assertRaises(Http404):
+            services.create_booking(self.user, self.event.pk, 1)
+
+    def test_past_event_cannot_be_booked(self):
+        past = make_event(days=-1, title="Lewat")
+        with self.assertRaises(services.BookingError):
+            services.create_booking(self.user, past.pk, 1)
+
+    # --- status ---
+    def test_cancel_restores_quota_exactly_once(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        self.assertEqual(self.quota(), 8)
+        services.change_status(b.pk, S.CANCELLED)
+        self.assertEqual(self.quota(), 10)
+        with self.assertRaises(services.BookingError):
+            services.change_status(b.pk, S.CANCELLED)
+        self.assertEqual(self.quota(), 10)
+
+    def test_paid_keeps_quota_and_can_be_cancelled_later(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        services.change_status(b.pk, S.PAID)
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PAID)
+        self.assertIsNotNone(b.paid_at)
+        self.assertEqual(self.quota(), 8)
+        services.change_status(b.pk, S.CANCELLED)
+        self.assertEqual(self.quota(), 10)
+
+    def test_cancelled_is_final(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        services.change_status(b.pk, S.CANCELLED)
+        with self.assertRaises(services.BookingError):
+            services.change_status(b.pk, S.PAID)
+
+    def test_expired_booking_cannot_be_paid(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        expire(b)
+        with self.assertRaises(services.BookingError):
+            services.change_status(b.pk, S.PAID)
+
+    def test_unknown_booking_id(self):
+        with self.assertRaises(services.BookingError):
+            services.change_status(999999, S.PAID)
+
+    # --- pembatalan oleh pemilik ---
+    def test_owner_can_cancel_pending(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        services.cancel_own_booking(b.pk, self.user)
+        self.assertEqual(self.quota(), 10)
+
+    def test_other_user_cannot_cancel(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        with self.assertRaises(services.BookingError):
+            services.cancel_own_booking(b.pk, make_user("orang-lain"))
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PENDING)
+
+    def test_owner_cannot_cancel_paid(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        services.change_status(b.pk, S.PAID)
+        with self.assertRaises(services.BookingError):
+            services.cancel_own_booking(b.pk, self.user)
+
+    # --- kedaluwarsa ---
+    def test_expire_booking_service(self):
+        fresh = services.create_booking(self.user, self.event.pk, 1)
+        old = services.create_booking(self.user, self.event.pk, 2)
+        paid = services.create_booking(self.user, self.event.pk, 1)
+        services.change_status(paid.pk, S.PAID)
+        expire(old)
+        expire(paid)  # sudah lunas: tidak boleh ikut dibatalkan
+
+        self.assertFalse(services.expire_booking(fresh.pk))
+        self.assertTrue(services.expire_booking(old.pk))
+        self.assertFalse(services.expire_booking(old.pk))
+        self.assertFalse(services.expire_booking(paid.pk))
+        self.assertEqual(self.quota(), 10 - 1 - 1)  # fresh (1) dan paid (1) tetap menahan kuota
+
+    def test_expire_command(self):
+        old = services.create_booking(self.user, self.event.pk, 3)
+        keep = services.create_booking(self.user, self.event.pk, 1)
+        expire(old)
+        call_command("expire_bookings")
+        old.refresh_from_db()
+        keep.refresh_from_db()
+        self.assertEqual(old.status, S.CANCELLED)
+        self.assertEqual(keep.status, S.PENDING)
+        self.assertEqual(self.quota(), 9)
+
+
+class ViewTests(TestCase):
+    def setUp(self):
+        self.user = make_user("budi")
+        self.other = make_user("sari")
+        self.staff = make_user("admin1", is_staff=True)
+        self.event = make_event(capacity=10, price=100000)
+
+    def quota(self):
+        self.event.refresh_from_db()
+        return self.event.quota
+
+    def test_checkout_requires_login(self):
+        url = reverse("bookings:checkout", args=[self.event.pk])
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login/", resp["Location"])
+
+    def test_checkout_post_creates_booking(self):
+        self.client.force_login(self.user)
+        url = reverse("bookings:checkout", args=[self.event.pk])
+        resp = self.client.post(url, {"quantity": "2"})
+        self.assertRedirects(resp, reverse("bookings:my_tickets"))
+        self.assertEqual(Booking.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(self.quota(), 8)
+
+    def test_checkout_rejects_bad_input(self):
+        self.client.force_login(self.user)
+        url = reverse("bookings:checkout", args=[self.event.pk])
+        for value in ("abc", "", "-5", "0", "999"):
+            with self.subTest(value=value):
+                self.client.post(url, {"quantity": value})
+        self.assertEqual(Booking.objects.count(), 0)
+        self.assertEqual(self.quota(), 10)
+
+    def test_my_tickets_shows_only_own_bookings(self):
+        mine = services.create_booking(self.user, self.event.pk, 1)
+        theirs = services.create_booking(self.other, self.event.pk, 1)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("bookings:my_tickets"))
+        self.assertContains(resp, mine.booking_code)
+        self.assertNotContains(resp, theirs.booking_code)
+
+    def test_cancel_requires_post(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("bookings:cancel", args=[b.pk]))
+        self.assertEqual(resp.status_code, 405)
+
+    def test_cannot_cancel_someone_elses_booking(self):
+        b = services.create_booking(self.other, self.event.pk, 1)
+        self.client.force_login(self.user)
+        self.client.post(reverse("bookings:cancel", args=[b.pk]))
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PENDING)
+        self.assertEqual(self.quota(), 9)
+
+    # --- admin panel ---
+    PANEL_URLS = [
+        "panel:dashboard",
+        "panel:event_list",
+        "panel:category_list",
+        "panel:booking_list",
+    ]
+
+    def test_panel_redirects_anonymous_to_login(self):
+        for name in self.PANEL_URLS:
+            with self.subTest(name=name):
+                resp = self.client.get(reverse(name))
+                self.assertEqual(resp.status_code, 302)
+                self.assertIn("/accounts/login/", resp["Location"])
+
+    def test_panel_forbidden_for_normal_user(self):
+        self.client.force_login(self.user)
+        for name in self.PANEL_URLS:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+
+    def test_panel_open_for_staff(self):
+        self.client.force_login(self.staff)
+        for name in self.PANEL_URLS:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_normal_user_cannot_change_status(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.user)
+        resp = self.client.post(reverse("panel:booking_status", args=[b.pk]), {"status": "paid"})
+        self.assertEqual(resp.status_code, 403)
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PENDING)
+
+    def test_staff_can_mark_paid_and_cancel(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        self.client.force_login(self.staff)
+        url = reverse("panel:booking_status", args=[b.pk])
+
+        self.client.post(url, {"status": "paid"})
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PAID)
+        self.assertEqual(self.quota(), 8)
+
+        self.client.post(url, {"status": "cancelled"})
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.CANCELLED)
+        self.assertEqual(self.quota(), 10)
+
+    def test_status_endpoint_ignores_invalid_status(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.staff)
+        self.client.post(reverse("panel:booking_status", args=[b.pk]), {"status": "pending"})
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PENDING)
+
+    def test_dashboard_counts_only_paid(self):
+        paid = services.create_booking(self.user, self.event.pk, 2)
+        services.create_booking(self.other, self.event.pk, 1)  # pending
+        services.change_status(paid.pk, S.PAID)
+
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("panel:dashboard"))
+        self.assertEqual(resp.context["tickets_sold"], 2)
+        self.assertEqual(resp.context["revenue"], 200000)
+        self.assertEqual(resp.context["pending_count"], 1)
+
+
+class ConcurrencyTests(TransactionTestCase):
+    """Beberapa thread, masing-masing dengan koneksi database sendiri."""
+
+    def run_threads(self, target, args_list):
+        barrier = threading.Barrier(len(args_list))
+        results = []
+
+        def worker(*args):
+            try:
+                barrier.wait(timeout=10)  # semua thread mulai bersamaan
+                target(*args)
+                results.append("ok")
+            except services.BookingError:
+                results.append("ditolak")
+            except Exception as exc:  # error tak terduga harus terlihat di hasil tes
+                results.append(f"error: {exc!r}")
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=worker, args=a) for a in args_list]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=30)
+        return results
+
+    def test_many_buyers_never_oversell(self):
+        event = make_event(capacity=3)
+        users = [make_user(f"p{i}") for i in range(8)]
+
+        results = self.run_threads(
+            lambda user: services.create_booking(user, event.pk, 1),
+            [(u,) for u in users],
+        )
+
+        self.assertEqual(results.count("ok"), 3, results)
+        self.assertEqual(results.count("ditolak"), 5, results)
+        event.refresh_from_db()
+        self.assertEqual(event.quota, 0)
+        self.assertEqual(Booking.objects.count(), 3)
+
+    def test_double_cancel_restores_quota_once(self):
+        event = make_event(capacity=10)
+        booking = services.create_booking(make_user(), event.pk, 4)
+
+        results = self.run_threads(
+            lambda: services.change_status(booking.pk, S.CANCELLED),
+            [() for _ in range(4)],
+        )
+
+        self.assertEqual(results.count("ok"), 1, results)
+        self.assertEqual(results.count("ditolak"), 3, results)
+        event.refresh_from_db()
+        self.assertEqual(event.quota, 10)

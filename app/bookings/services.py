@@ -96,3 +96,17 @@ def cancel_own_booking(booking_id, user):
             "Hanya pesanan yang menunggu pembayaran yang bisa dibatalkan."
         )
     return _apply_status(booking, Booking.Status.CANCELLED)
+
+@transaction.atomic
+def expire_booking(booking_id):
+    """Batalkan satu booking pending yang sudah lewat batas waktu.
+
+    Mengembalikan True jika dibatalkan. False jika booking tidak ada,
+    belum kedaluwarsa, atau statusnya sudah berubah (misalnya baru dibatalkan user).
+    Status dicek ulang setelah baris dikunci, jadi aman dari kondisi balapan.
+    """
+    booking = Booking.objects.select_for_update().filter(pk=booking_id).first()
+    if booking is None or not booking.is_expired:
+        return False
+    _apply_status(booking, Booking.Status.CANCELLED)
+    return True
