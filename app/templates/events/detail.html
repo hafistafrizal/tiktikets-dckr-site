@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load formats %}
+
+{% block title %}{{ event.title }} - TiketKu{% endblock %}
+
+{% block content %}
+<a href="{% url 'home' %}" class="text-sm text-indigo-600 hover:underline">&laquo; Kembali ke katalog</a>
+
+<div class="mt-4 grid gap-8 md:grid-cols-2">
+  <div>
+    {% if event.poster_src %}
+      <img src="{{ event.poster_src }}" alt="{{ event.title }}" class="w-full rounded-xl object-cover shadow">
+    {% else %}
+      <div class="flex h-72 w-full items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-6xl text-white shadow">🎟</div>
+    {% endif %}
+  </div>
+
+  <div>
+    <span class="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">{{ event.category.name }}</span>
+    <h1 class="mt-2 text-2xl font-bold">{{ event.title }}</h1>
+
+    <dl class="mt-4 space-y-2 text-sm">
+      <div class="flex gap-2"><dt class="w-20 text-slate-500">Jadwal</dt><dd>{{ event.event_date|date:"l, j F Y, H:i" }} WIB</dd></div>
+      <div class="flex gap-2"><dt class="w-20 text-slate-500">Lokasi</dt><dd>{{ event.location }}</dd></div>
+      <div class="flex gap-2"><dt class="w-20 text-slate-500">Harga</dt><dd class="text-lg font-bold text-indigo-600">{{ event.price|rupiah }}</dd></div>
+      <div class="flex gap-2"><dt class="w-20 text-slate-500">Sisa</dt><dd>{{ event.quota }} dari {{ event.capacity }} tiket</dd></div>
+    </dl>
+
+    <div class="mt-6">
+      {% if is_past %}
+        <div class="rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-600">Event ini sudah berlangsung.</div>
+      {% elif event.quota == 0 %}
+        <div class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">Tiket habis.</div>
+      {% else %}
+        <!-- Diganti menjadi link ke halaman checkout di Milestone 5 -->
+        <button type="button" disabled
+                class="w-full cursor-not-allowed rounded-lg bg-indigo-300 py-2.5 font-medium text-white">
+          Pesan Tiket (segera hadir)
+        </button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<section class="mt-10 rounded-xl bg-white p-6 shadow">
+  <h2 class="mb-2 font-semibold">Deskripsi</h2>
+  <div class="text-sm leading-relaxed text-slate-700">
+    {{ event.description|default:"Belum ada deskripsi."|linebreaks }}
+  </div>
+</section>
+{% endblock %}
