@@ -1,0 +1,63 @@
+{% extends "events/admin_base.html" %}
+{% load formats %}
+
+{% block title %}Dashboard Admin - TiketKu{% endblock %}
+
+{% block panel %}
+<h1 class="text-2xl font-bold">Dashboard</h1>
+
+<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="rounded-xl bg-white p-5 shadow">
+    <p class="text-sm text-slate-500">Total event</p>
+    <p class="mt-1 text-2xl font-bold">{{ total_events }}</p>
+    <p class="text-xs text-slate-400">{{ upcoming_events }} aktif dan akan datang</p>
+  </div>
+  <div class="rounded-xl bg-white p-5 shadow">
+    <p class="text-sm text-slate-500">Tiket terjual (lunas)</p>
+    <p class="mt-1 text-2xl font-bold">{{ tickets_sold }}</p>
+  </div>
+  <div class="rounded-xl bg-white p-5 shadow">
+    <p class="text-sm text-slate-500">Total pendapatan (lunas)</p>
+    <p class="mt-1 text-2xl font-bold text-indigo-600">{{ revenue|rupiah }}</p>
+  </div>
+  <div class="rounded-xl bg-white p-5 shadow">
+    <p class="text-sm text-slate-500">Menunggu pembayaran</p>
+    <p class="mt-1 text-2xl font-bold text-amber-600">{{ pending_count }}</p>
+    <a href="{% url 'panel:booking_list' %}?status=pending" class="text-xs text-indigo-600 hover:underline">Lihat</a>
+  </div>
+</div>
+
+<div class="mt-8 grid gap-6 lg:grid-cols-2">
+  <section class="rounded-xl bg-white p-5 shadow">
+    <h2 class="mb-3 font-semibold">Transaksi terbaru</h2>
+    {% for b in recent_bookings %}
+      <div class="flex items-center justify-between border-b py-2 text-sm last:border-0">
+        <div>
+          <p class="font-mono text-xs">{{ b.booking_code }}</p>
+          <p class="text-slate-500">{{ b.user.username }} &middot; {{ b.event.title|truncatechars:28 }}</p>
+        </div>
+        <div class="text-right">
+          <p class="font-semibold">{{ b.total_price|rupiah }}</p>
+          <p class="text-xs text-slate-500">{{ b.get_status_display }}</p>
+        </div>
+      </div>
+    {% empty %}
+      <p class="text-sm text-slate-500">Belum ada transaksi.</p>
+    {% endfor %}
+  </section>
+
+  <section class="rounded-xl bg-white p-5 shadow">
+    <h2 class="mb-3 font-semibold">Kuota hampir habis</h2>
+    {% for e in low_stock %}
+      <div class="flex items-center justify-between border-b py-2 text-sm last:border-0">
+        <a href="{% url 'panel:event_edit' e.pk %}" class="hover:text-indigo-600">{{ e.title }}</a>
+        <span class="{% if e.quota == 0 %}text-red-600{% else %}text-orange-600{% endif %}">
+          {% if e.quota == 0 %}Habis{% else %}Sisa {{ e.quota }}{% endif %}
+        </span>
+      </div>
+    {% empty %}
+      <p class="text-sm text-slate-500">Semua event masih aman.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

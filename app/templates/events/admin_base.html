@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% with current=request.resolver_match.url_name %}
+<div class="mb-6 flex flex-wrap gap-2 border-b pb-3 text-sm">
+  <a href="{% url 'panel:dashboard' %}"
+     class="rounded-lg px-3 py-1.5 {% if current == 'dashboard' %}bg-indigo-600 text-white{% else %}hover:bg-slate-200{% endif %}">Dashboard</a>
+  <a href="{% url 'panel:event_list' %}"
+     class="rounded-lg px-3 py-1.5 {% if 'event' in current %}bg-indigo-600 text-white{% else %}hover:bg-slate-200{% endif %}">Event</a>
+  <a href="{% url 'panel:category_list' %}"
+     class="rounded-lg px-3 py-1.5 {% if 'category' in current %}bg-indigo-600 text-white{% else %}hover:bg-slate-200{% endif %}">Kategori</a>
+  <a href="{% url 'panel:booking_list' %}"
+     class="rounded-lg px-3 py-1.5 {% if 'booking' in current %}bg-indigo-600 text-white{% else %}hover:bg-slate-200{% endif %}">Transaksi</a>
+</div>
+{% endwith %}
+
+{% block panel %}{% endblock %}
+{% endblock %}

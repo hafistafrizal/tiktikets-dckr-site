@@ -1,0 +1,83 @@
+{% extends "events/admin_base.html" %}
+{% load formats %}
+
+{% block title %}Transaksi - TiketKu{% endblock %}
+
+{% block panel %}
+<h1 class="text-2xl font-bold">Transaksi</h1>
+
+<div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+  <a href="{% url 'panel:booking_list' %}{% if q %}?q={{ q|urlencode }}{% endif %}"
+     class="rounded-full border px-3 py-1 {% if not status %}border-indigo-600 bg-indigo-600 text-white{% else %}bg-white hover:bg-slate-100{% endif %}">Semua</a>
+  {% for value, label in statuses %}
+    <a href="?status={{ value }}{% if q %}&q={{ q|urlencode }}{% endif %}"
+       class="rounded-full border px-3 py-1 {% if status == value %}border-indigo-600 bg-indigo-600 text-white{% else %}bg-white hover:bg-slate-100{% endif %}">{{ label }}</a>
+  {% endfor %}
+
+  <form method="get" class="ml-auto flex gap-2">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <input type="text" name="q" value="{{ q }}" placeholder="Kode, username, atau event..."
+           class="rounded-lg border border-slate-300 px-3 py-1.5">
+    <button type="submit" class="rounded-lg border bg-white px-3 py-1.5 hover:bg-slate-100">Cari</button>
+  </form>
+</div>
+
+<div class="mt-4 overflow-x-auto rounded-xl bg-white shadow">
+  <table class="w-full text-left text-sm">
+    <thead class="border-b bg-slate-50 text-slate-500">
+      <tr>
+        <th class="px-4 py-3">Kode</th>
+        <th class="px-4 py-3">Pembeli</th>
+        <th class="px-4 py-3">Event</th>
+        <th class="px-4 py-3">Jml</th>
+        <th class="px-4 py-3">Total</th>
+        <th class="px-4 py-3">Status</th>
+        <th class="px-4 py-3">Dipesan</th>
+        <th class="px-4 py-3"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in page_obj %}
+        <tr class="border-b align-top last:border-0">
+          <td class="px-4 py-3 font-mono text-xs">{{ b.booking_code }}</td>
+          <td class="px-4 py-3">{{ b.user.username }}</td>
+          <td class="px-4 py-3">{{ b.event.title|truncatechars:30 }}</td>
+          <td class="px-4 py-3">{{ b.quantity }}</td>
+          <td class="whitespace-nowrap px-4 py-3">{{ b.total_price|rupiah }}</td>
+          <td class="px-4 py-3">
+            {% if b.status == "paid" %}<span class="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Lunas</span>
+            {% elif b.status == "cancelled" %}<span class="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">Dibatalkan</span>
+            {% elif b.is_expired %}<span class="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">Kedaluwarsa</span>
+            {% else %}<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Menunggu</span>{% endif %}
+          </td>
+          <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ b.created_at|date:"j M Y, H:i" }}</td>
+          <td class="whitespace-nowrap px-4 py-3 text-right">
+            {% if b.status == "pending" and not b.is_expired %}
+              <form method="post" action="{% url 'panel:booking_status' b.pk %}" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="paid">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="rounded border border-green-300 px-2 py-1 text-xs text-green-700 hover:bg-green-50">Tandai lunas</button>
+              </form>
+            {% endif %}
+            {% if b.status == "pending" or b.status == "paid" %}
+              <form method="post" action="{% url 'panel:booking_status' b.pk %}" class="ml-1 inline"
+                data-confirm="Batalkan transaksi ini? Kuota akan dikembalikan.{% if b.status == 'paid' %} Pengembalian dana dilakukan manual.{% endif %}"
+                onsubmit="return confirm(this.dataset.confirm);">  
+            {% csrf_token %}
+                <input type="hidden" name="status" value="cancelled">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="rounded border border-red-300 px-2 py-1 text-xs text-red-600 hover:bg-red-50">Batalkan</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">Tidak ada transaksi.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% include "includes/pagination.html" %}
+{% endblock %}

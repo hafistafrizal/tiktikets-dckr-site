@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Akses ditolak - TiketKu{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-md rounded-xl bg-white p-10 text-center shadow">
+  <p class="text-5xl font-bold text-slate-300">403</p>
+  <p class="mt-2 text-slate-600">Anda tidak punya akses ke halaman ini.</p>
+  <a href="{% url 'home' %}" class="mt-4 inline-block text-indigo-600 hover:underline">Kembali ke beranda</a>
+</div>
+{% endblock %}
