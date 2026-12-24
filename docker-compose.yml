@@ -18,8 +18,10 @@ services:
       db:
         condition: service_healthy
     volumes:
+      - ./app:/app
       - static_data:/app/staticfiles
       - media_data:/app/media
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --reload --workers 1
     restart: unless-stopped
 
   nginx:
