@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.db import models
-
+from django.utils import timezone
 
 class Booking(models.Model):
     class Status(models.TextChoices):
@@ -33,6 +33,14 @@ class Booking(models.Model):
                 condition=models.Q(quantity__gte=1), name="booking_quantity_gte_1"
             )
         ]
+
+    @property
+    def is_expired(self):
+        return bool(
+            self.status == self.Status.PENDING
+            and self.expires_at
+            and self.expires_at <= timezone.now()
+        )
 
     def __str__(self):
         return f"{self.booking_code} ({self.get_status_display()})"

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load formats %}
+
+{% block title %}Checkout - {{ event.title }}{% endblock %}
+
+{% block content %}
+<a href="{% url 'events:detail' event.pk %}" class="text-sm text-indigo-600 hover:underline">&laquo; Kembali ke detail event</a>
+
+<div class="mx-auto mt-4 max-w-lg rounded-xl bg-white p-6 shadow">
+  <h1 class="text-xl font-bold">Pesan Tiket</h1>
+
+  <div class="mt-4 rounded-lg bg-slate-50 p-4 text-sm">
+    <p class="font-semibold">{{ event.title }}</p>
+    <p class="text-slate-500">{{ event.event_date|date:"l, j F Y, H:i" }} WIB</p>
+    <p class="text-slate-500">{{ event.location }}</p>
+    <p class="mt-2">Harga per tiket: <strong>{{ event.price|rupiah }}</strong></p>
+    <p class="text-slate-500">Sisa kuota: {{ event.quota }}</p>
+  </div>
+
+  <form method="post" class="mt-5 space-y-4" id="checkout-form"
+    data-price="{{ event.price|stringformat:'d' }}">
+    {% csrf_token %}
+    <div>
+      <label for="quantity" class="mb-1 block text-sm font-medium">Jumlah tiket</label>
+      <select name="quantity" id="quantity"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        {% for n in quantities %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <div class="flex items-center justify-between rounded-lg bg-indigo-50 px-4 py-3">
+      <span class="text-sm text-slate-600">Total (perkiraan)</span>
+      <span id="total" class="text-lg font-bold text-indigo-700">{{ event.price|rupiah }}</span>
+    </div>
+
+    <button type="submit" id="submit-btn"
+            class="w-full rounded-lg bg-indigo-600 py-2.5 font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
+      Buat Pesanan
+    </button>
+    <p class="text-xs text-slate-500">
+      Total akhir dihitung ulang oleh server. Pesanan harus dibayar dalam batas waktu tertentu,
+      jika tidak akan dibatalkan otomatis.
+    </p>
+  </form>
+</div>
+
+<script>
+  const price = Number(document.getElementById("checkout-form").dataset.price);
+  const select = document.getElementById("quantity");
+  const total = document.getElementById("total");
+  const fmt = new Intl.NumberFormat("id-ID");
+
+  function update() {
+    const sum = price * Number(select.value);
+    total.textContent = sum === 0 ? "Gratis" : "Rp" + fmt.format(sum);
+  }
+  select.addEventListener("change", update);
+  update();
+
+  // Cegah klik ganda
+  document.getElementById("checkout-form").addEventListener("submit", function () {
+    const btn = document.getElementById("submit-btn");
+    btn.disabled = true;
+    btn.textContent = "Memproses...";
+  });
+</script>
+{% endblock %}
