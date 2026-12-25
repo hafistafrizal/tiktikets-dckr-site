@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load formats %}
+
+{% block title %}Katalog Event - TiketKu{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold">Temukan Event</h1>
+
+<!-- Pencarian -->
+<form method="get" class="mt-4 flex gap-2">
+  {% if selected %}<input type="hidden" name="category" value="{{ selected }}">{% endif %}
+  <input type="text" name="q" value="{{ q }}" placeholder="Cari judul atau lokasi..."
+         class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+  <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Cari</button>
+</form>
+
+<!-- Filter kategori -->
+<div class="mt-4 flex flex-wrap gap-2 text-sm">
+  <a href="{% url 'home' %}{% if q %}?q={{ q|urlencode }}{% endif %}"
+     class="rounded-full border px-3 py-1 {% if not selected %}border-indigo-600 bg-indigo-600 text-white{% else %}border-slate-300 bg-white hover:bg-slate-100{% endif %}">
+    Semua
+  </a>
+  {% for c in categories %}
+    <a href="?category={{ c.slug }}{% if q %}&q={{ q|urlencode }}{% endif %}"
+       class="rounded-full border px-3 py-1 {% if selected == c.slug %}border-indigo-600 bg-indigo-600 text-white{% else %}border-slate-300 bg-white hover:bg-slate-100{% endif %}">
+      {{ c.name }}
+    </a>
+  {% endfor %}
+</div>
+
+<!-- Daftar event -->
+{% if page_obj %}
+  <div class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+    {% for event in page_obj %}
+      <a href="{% url 'events:detail' event.pk %}"
+         class="overflow-hidden rounded-xl bg-white shadow transition hover:shadow-lg">
+        {% if event.poster_src %}
+          <img src="{{ event.poster_src }}" alt="{{ event.title }}" class="h-44 w-full object-cover">
+        {% else %}
+          <div class="flex h-44 w-full items-center justify-center bg-gradient-to-br from-indigo-500 to-purple-600 text-4xl text-white">🎟</div>
+        {% endif %}
+        <div class="p-4">
+          <span class="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">{{ event.category.name }}</span>
+          <h2 class="mt-2 line-clamp-2 font-semibold">{{ event.title }}</h2>
+          <p class="mt-1 text-sm text-slate-500">{{ event.event_date|date:"j F Y, H:i" }} WIB</p>
+          <p class="text-sm text-slate-500">{{ event.location }}</p>
+          <div class="mt-3 flex items-center justify-between">
+            <span class="font-bold text-indigo-600">{{ event.price|rupiah }}</span>
+            {% if event.quota == 0 %}
+              <span class="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Habis</span>
+            {% elif event.quota <= 10 %}
+              <span class="text-xs text-orange-600">Sisa {{ event.quota }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+
+  <!-- Pagination -->
+  {% if page_obj.has_other_pages %}
+    <div class="mt-8 flex items-center justify-center gap-4 text-sm">
+      {% if page_obj.has_previous %}
+        <a class="rounded-lg border bg-white px-3 py-1.5 hover:bg-slate-100"
+           href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">&laquo; Sebelumnya</a>
+      {% endif %}
+      <span class="text-slate-500">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a class="rounded-lg border bg-white px-3 py-1.5 hover:bg-slate-100"
+           href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Berikutnya &raquo;</a>
+      {% endif %}
+    </div>
+  {% endif %}
+{% else %}
+  <div class="mt-10 rounded-xl bg-white p-10 text-center text-slate-500 shadow">
+    Tidak ada event yang cocok.
+    <a href="{% url 'home' %}" class="text-indigo-600 hover:underline">Lihat semua event</a>
+  </div>
+{% endif %}
+{% endblock %}

@@ -6,3 +6,5 @@ app/media/
 app/staticfiles/
 *.sqlite3
 backup.sql
+
+docs-password.txt

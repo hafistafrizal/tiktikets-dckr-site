@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}TiketKu{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+    <header class="bg-white shadow-sm">
+      <nav
+        class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3"
+      >
+        <a href="{% url 'home' %}" class="text-xl font-bold text-indigo-600"
+          >TiketKu</a
+        >
+
+        <div class="flex items-center gap-4 text-sm">
+          {% if user.is_authenticated %}
+          <span class="text-slate-500"
+            >Halo, <strong>{{ user.username }}</strong></span
+          >
+          <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button
+              type="submit"
+              class="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-100"
+            >
+              Keluar
+            </button>
+          </form>
+          {% else %}
+          <a href="{% url 'accounts:login' %}" class="hover:text-indigo-600"
+            >Masuk</a
+          >
+          <a
+            href="{% url 'accounts:register' %}"
+            class="rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
+            >Daftar</a
+          >
+          {% endif %}
+        </div>
+      </nav>
+    </header>
+
+    <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      {% if messages %}
+      <div class="mb-6 space-y-2">
+        {% for message in messages %}
+        <div
+          class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'success' %}border-green-200 bg-green-50 text-green-800 {% elif message.tags == 'error' %}border-red-200 bg-red-50 text-red-800 {% else %}border-blue-200 bg-blue-50 text-blue-800{% endif %}"
+        >
+          {{ message }}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %} {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-t bg-white py-4 text-center text-xs text-slate-500">
+      &copy; TiketKu
+    </footer>
+  </body>
+</html>
