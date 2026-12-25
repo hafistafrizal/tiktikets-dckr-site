@@ -106,3 +106,18 @@ LOGOUT_REDIRECT_URL = "home"
 
 # --- Aturan bisnis ---
 BOOKING_EXPIRY_MINUTES = int(os.environ.get("BOOKING_EXPIRY_MINUTES", "30"))
+
+# --- Keamanan di belakang Nginx (HTTPS) ---
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", False)
+SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# --- Log ke konsol (dibaca dengan: docker compose logs app) ---
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+}
