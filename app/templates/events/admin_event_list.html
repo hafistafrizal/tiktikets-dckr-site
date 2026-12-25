@@ -1,0 +1,69 @@
+{% extends "events/admin_base.html" %}
+{% load formats %}
+
+{% block title %}Kelola Event - TiketKu{% endblock %}
+
+{% block panel %}
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-2xl font-bold">Event</h1>
+  <a href="{% url 'panel:event_create' %}" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700">+ Tambah Event</a>
+</div>
+
+<form method="get" class="mt-4 flex flex-wrap gap-2 text-sm">
+  <input type="text" name="q" value="{{ q }}" placeholder="Cari judul atau lokasi..."
+         class="rounded-lg border border-slate-300 px-3 py-2">
+  <select name="category" class="rounded-lg border border-slate-300 px-3 py-2">
+    <option value="">Semua kategori</option>
+    {% for c in categories %}<option value="{{ c.slug }}" {% if category == c.slug %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <select name="status" class="rounded-lg border border-slate-300 px-3 py-2">
+    <option value="">Semua status</option>
+    <option value="active" {% if status == "active" %}selected{% endif %}>Aktif</option>
+    <option value="inactive" {% if status == "inactive" %}selected{% endif %}>Nonaktif</option>
+  </select>
+  <button type="submit" class="rounded-lg border bg-white px-4 py-2 hover:bg-slate-100">Terapkan</button>
+</form>
+
+<div class="mt-4 overflow-x-auto rounded-xl bg-white shadow">
+  <table class="w-full text-left text-sm">
+    <thead class="border-b bg-slate-50 text-slate-500">
+      <tr>
+        <th class="px-4 py-3">Judul</th>
+        <th class="px-4 py-3">Kategori</th>
+        <th class="px-4 py-3">Jadwal</th>
+        <th class="px-4 py-3">Harga</th>
+        <th class="px-4 py-3">Terjual / Kapasitas</th>
+        <th class="px-4 py-3">Status</th>
+        <th class="px-4 py-3"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in page_obj %}
+        <tr class="border-b last:border-0">
+          <td class="px-4 py-3 font-medium">{{ e.title }}</td>
+          <td class="px-4 py-3">{{ e.category.name }}</td>
+          <td class="whitespace-nowrap px-4 py-3">{{ e.event_date|date:"j M Y, H:i" }}</td>
+          <td class="whitespace-nowrap px-4 py-3">{{ e.price|rupiah }}</td>
+          <td class="px-4 py-3">{{ e.sold }} / {{ e.capacity }}</td>
+          <td class="px-4 py-3">
+            {% if e.is_active %}<span class="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Aktif</span>
+            {% else %}<span class="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">Nonaktif</span>{% endif %}
+          </td>
+          <td class="whitespace-nowrap px-4 py-3 text-right">
+            <a href="{% url 'panel:event_edit' e.pk %}" class="text-indigo-600 hover:underline">Edit</a>
+            <form method="post" action="{% url 'panel:event_delete' e.pk %}" class="ml-3 inline"
+                  onsubmit="return confirm('Hapus event ini? Jika sudah punya pesanan, event hanya dinonaktifkan.');">
+              {% csrf_token %}
+              <button type="submit" class="text-red-600 hover:underline">Hapus</button>
+            </form>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Tidak ada event.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% include "includes/pagination.html" %}
+{% endblock %}

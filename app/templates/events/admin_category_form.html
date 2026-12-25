@@ -1,0 +1,17 @@
+{% extends "events/admin_base.html" %}
+
+{% block title %}{% if category %}Edit{% else %}Tambah{% endif %} Kategori - TiketKu{% endblock %}
+
+{% block panel %}
+<div class="mx-auto max-w-md rounded-xl bg-white p-6 shadow">
+  <h1 class="text-xl font-bold">{% if category %}Edit Kategori{% else %}Tambah Kategori{% endif %}</h1>
+  <form method="post" class="mt-4 space-y-4">
+    {% csrf_token %}
+    {% include "includes/form_fields.html" %}
+    <div class="flex gap-3">
+      <button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 font-medium text-white hover:bg-indigo-700">Simpan</button>
+      <a href="{% url 'panel:category_list' %}" class="rounded-lg border px-5 py-2 hover:bg-slate-100">Batal</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -32,11 +32,10 @@
       {% elif event.quota == 0 %}
         <div class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">Tiket habis.</div>
       {% else %}
-        <!-- Diganti menjadi link ke halaman checkout di Milestone 5 -->
-        <button type="button" disabled
-                class="w-full cursor-not-allowed rounded-lg bg-indigo-300 py-2.5 font-medium text-white">
-          Pesan Tiket (segera hadir)
-        </button>
+        <a href="{% url 'bookings:checkout' event.pk %}"
+           class="block w-full rounded-lg bg-indigo-600 py-2.5 text-center font-medium text-white hover:bg-indigo-700">
+          Pesan Tiket
+        </a>
       {% endif %}
     </div>
   </div>

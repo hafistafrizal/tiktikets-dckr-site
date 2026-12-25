@@ -23,8 +23,10 @@ from events import views as event_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("admin-panel/", include("config.panel_urls")),
     path("accounts/", include("accounts.urls")),
     path("events/", include("events.urls")),
+    path("bookings/", include("bookings.urls")),
     path("", event_views.home, name="home"),
 ]
 

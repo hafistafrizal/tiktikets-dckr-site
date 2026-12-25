@@ -1,0 +1,13 @@
+{% if page_obj.has_other_pages %}
+  <div class="mt-6 flex items-center justify-center gap-4 text-sm">
+    {% if page_obj.has_previous %}
+      <a class="rounded-lg border bg-white px-3 py-1.5 hover:bg-slate-100"
+         href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">&laquo; Sebelumnya</a>
+    {% endif %}
+    <span class="text-slate-500">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a class="rounded-lg border bg-white px-3 py-1.5 hover:bg-slate-100"
+         href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Berikutnya &raquo;</a>
+    {% endif %}
+  </div>
+{% endif %}

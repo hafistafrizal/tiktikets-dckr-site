@@ -17,6 +17,11 @@
 
         <div class="flex items-center gap-4 text-sm">
           {% if user.is_authenticated %}
+          <a href="{% url 'bookings:my_tickets' %}" class="hover:text-indigo-600">Tiket Saya</a>
+          {% if user.is_staff %}
+            <a href="{% url 'panel:dashboard' %}" class="font-medium text-indigo-600 hover:underline">Admin Panel</a>
+          {% endif %}
+          
           <span class="text-slate-500"
             >Halo, <strong>{{ user.username }}</strong></span
           >

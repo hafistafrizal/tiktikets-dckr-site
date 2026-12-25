@@ -1,0 +1,37 @@
+{% extends "events/admin_base.html" %}
+
+{% block title %}Kategori - TiketKu{% endblock %}
+
+{% block panel %}
+<div class="flex items-center justify-between">
+  <h1 class="text-2xl font-bold">Kategori</h1>
+  <a href="{% url 'panel:category_create' %}" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700">+ Tambah Kategori</a>
+</div>
+
+<div class="mt-4 overflow-x-auto rounded-xl bg-white shadow">
+  <table class="w-full text-left text-sm">
+    <thead class="border-b bg-slate-50 text-slate-500">
+      <tr><th class="px-4 py-3">Nama</th><th class="px-4 py-3">Slug</th><th class="px-4 py-3">Jumlah event</th><th class="px-4 py-3"></th></tr>
+    </thead>
+    <tbody>
+      {% for c in categories %}
+        <tr class="border-b last:border-0">
+          <td class="px-4 py-3 font-medium">{{ c.name }}</td>
+          <td class="px-4 py-3 text-slate-500">{{ c.slug }}</td>
+          <td class="px-4 py-3">{{ c.event_count }}</td>
+          <td class="whitespace-nowrap px-4 py-3 text-right">
+            <a href="{% url 'panel:category_edit' c.pk %}" class="text-indigo-600 hover:underline">Edit</a>
+            <form method="post" action="{% url 'panel:category_delete' c.pk %}" class="ml-3 inline"
+                  onsubmit="return confirm('Hapus kategori ini?');">
+              {% csrf_token %}
+              <button type="submit" class="text-red-600 hover:underline">Hapus</button>
+            </form>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Belum ada kategori.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
