@@ -67,3 +67,13 @@ def cancel(request, pk):
     except services.BookingError as e:
         messages.error(request, str(e))
     return redirect("bookings:my_tickets")
+
+@login_required
+def ticket_detail(request, pk):
+    # Hanya pemilik. Booking milik orang lain menghasilkan 404.
+    booking = get_object_or_404(
+        Booking.objects.select_related("event", "event__category", "user"),
+        pk=pk,
+        user=request.user,
+    )
+    return render(request, "bookings/ticket_detail.html", {"booking": booking})

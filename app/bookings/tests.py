@@ -219,6 +219,41 @@ class ViewTests(TestCase):
         self.assertEqual(b.status, S.PENDING)
         self.assertEqual(self.quota(), 9)
 
+    def test_ticket_detail_requires_login(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        resp = self.client.get(reverse("bookings:ticket_detail", args=[b.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/accounts/login/", resp["Location"])
+
+    def test_ticket_detail_owner_sees_booking_code(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("bookings:ticket_detail", args=[b.pk]))
+        self.assertContains(resp, b.booking_code)
+
+    def test_ticket_detail_of_other_user_is_404(self):
+        b = services.create_booking(self.other, self.event.pk, 1)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("bookings:ticket_detail", args=[b.pk]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_ticket_is_valid_only_when_paid(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.user)
+        url = reverse("bookings:ticket_detail", args=[b.pk])
+
+        resp = self.client.get(url)
+        self.assertContains(resp, "Tiket belum berlaku")
+        self.assertNotContains(resp, "TIKET VALID")
+
+        services.change_status(b.pk, S.PAID)
+        self.assertContains(self.client.get(url), "TIKET VALID")
+
+        services.change_status(b.pk, S.CANCELLED)
+        resp = self.client.get(url)
+        self.assertContains(resp, "tiket tidak berlaku")
+        self.assertNotContains(resp, "TIKET VALID")
+
     # --- admin panel ---
     PANEL_URLS = [
         "panel:dashboard",
