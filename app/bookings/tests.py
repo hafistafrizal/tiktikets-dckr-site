@@ -322,6 +322,39 @@ class ViewTests(TestCase):
         self.assertEqual(resp.context["revenue"], 200000)
         self.assertEqual(resp.context["pending_count"], 1)
 
+    def test_verify_requires_staff(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        url = reverse("panel:verify_code", args=[b.booking_code])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_verify_shows_status(self):
+        b = services.create_booking(self.user, self.event.pk, 2)
+        self.client.force_login(self.staff)
+        url = reverse("panel:verify_code", args=[b.booking_code])
+
+        self.assertContains(self.client.get(url), "BELUM DIBAYAR")
+
+        services.change_status(b.pk, S.PAID)
+        self.assertContains(self.client.get(url), "TIKET VALID")
+
+        services.change_status(b.pk, S.CANCELLED)
+        resp = self.client.get(url)
+        self.assertContains(resp, "DIBATALKAN")
+        self.assertNotContains(resp, "TIKET VALID")
+
+    def test_verify_unknown_code(self):
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("panel:verify_code", args=["TKT-TIDAKADA"]))
+        self.assertContains(resp, "tidak ditemukan")
+
+    def test_verify_search_normalizes_code(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("panel:verify"), {"code": b.booking_code.lower()})
+        self.assertContains(resp, b.booking_code)
+
 
 class ConcurrencyTests(TransactionTestCase):
     """Beberapa thread, masing-masing dengan koneksi database sendiri."""
