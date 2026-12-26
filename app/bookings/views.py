@@ -3,9 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.http import HttpResponse
+from django.urls import reverse
 
 from events.models import Event
 
+from .qr import make_qr_svg
 from . import services
 from .models import Booking
 
@@ -67,3 +70,26 @@ def cancel(request, pk):
     except services.BookingError as e:
         messages.error(request, str(e))
     return redirect("bookings:my_tickets")
+
+@login_required
+def ticket_detail(request, pk):
+    # Hanya pemilik. Booking milik orang lain menghasilkan 404.
+    booking = get_object_or_404(
+        Booking.objects.select_related("event", "event__category", "user"),
+        pk=pk,
+        user=request.user,
+    )
+    return render(request, "bookings/ticket_detail.html", {"booking": booking})
+
+@login_required
+def ticket_qr(request, pk):
+    # Hanya pemilik, dan hanya untuk tiket yang sudah lunas.
+    booking = get_object_or_404(
+        Booking, pk=pk, user=request.user, status=Booking.Status.PAID
+    )
+    url = request.build_absolute_uri(
+        reverse("panel:verify_code", args=[booking.booking_code])
+    )
+    response = HttpResponse(make_qr_svg(url), content_type="image/svg+xml")
+    response["Cache-Control"] = "private, no-store"
+    return response

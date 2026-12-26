@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load formats %}
+
+{% block title %}Tiket {{ booking.booking_code }} - TiketKu{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl">
+
+  <div class="mb-4 flex items-center justify-between print:hidden">
+    <a href="{% url 'bookings:my_tickets' %}" class="text-sm text-indigo-600 hover:underline">&laquo; Tiket Saya</a>
+    {% if booking.status == "paid" %}
+      <button type="button" onclick="window.print()"
+              class="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700">
+        Cetak tiket
+      </button>
+    {% endif %}
+  </div>
+
+  {% if booking.status == "pending" %}
+    <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:hidden">
+      {% if booking.is_expired %}
+        Tiket belum berlaku. Batas waktu pembayaran sudah habis dan pesanan akan dibatalkan otomatis.
+      {% else %}
+        Tiket belum berlaku. Selesaikan pembayaran sebelum {{ booking.expires_at|date:"j F Y, H:i" }} WIB.
+      {% endif %}
+    </div>
+  {% elif booking.status == "cancelled" %}
+    <div class="mb-4 rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-700 print:hidden">
+      Pesanan ini dibatalkan, jadi tiket tidak berlaku.
+    </div>
+  {% endif %}
+
+  <article class="overflow-hidden rounded-xl border bg-white shadow print:shadow-none">
+    <div class="border-b p-6">
+      <span class="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">{{ booking.event.category.name }}</span>
+      <h1 class="mt-2 text-2xl font-bold">{{ booking.event.title }}</h1>
+      <p class="mt-1 text-sm text-slate-600">{{ booking.event.event_date|date:"l, j F Y, H:i" }} WIB</p>
+      <p class="text-sm text-slate-600">{{ booking.event.location }}</p>
+    </div>
+
+    <dl class="grid gap-4 p-6 text-sm sm:grid-cols-2">
+      <div>
+        <dt class="text-slate-500">Atas nama</dt>
+        <dd class="font-medium">{{ booking.user.get_full_name|default:booking.user.username }}</dd>
+      </div>
+      <div>
+        <dt class="text-slate-500">Jumlah tiket</dt>
+        <dd class="font-medium">{{ booking.quantity }}</dd>
+      </div>
+      <div>
+        <dt class="text-slate-500">Total bayar</dt>
+        <dd class="font-medium">{{ booking.total_price|rupiah }}</dd>
+      </div>
+      <div>
+        <dt class="text-slate-500">Dipesan</dt>
+        <dd class="font-medium">{{ booking.created_at|date:"j F Y, H:i" }} WIB</dd>
+      </div>
+    </dl>
+
+    <div class="border-t border-dashed p-6 text-center">
+      <p class="text-xs uppercase tracking-wider text-slate-500">Kode booking</p>
+      <p class="mt-1 font-mono text-3xl font-bold tracking-widest">{{ booking.booking_code }}</p>
+
+      {% if booking.status == "paid" %}
+        <img src="{% url 'bookings:ticket_qr' booking.pk %}"
+             alt="QR code tiket {{ booking.booking_code }}" class="mx-auto mt-4 h-40 w-40">
+        <p class="mt-3 inline-block rounded-full border border-green-600 px-3 py-1 text-xs font-bold text-green-700">TIKET VALID</p>
+        <p class="mt-2 text-xs text-slate-500">Tunjukkan kode ini saat masuk. Berlaku untuk {{ booking.quantity }} tiket.</p>
+      {% else %}
+        <p class="mt-3 inline-block rounded-full border border-slate-400 px-3 py-1 text-xs font-bold text-slate-500">BELUM BERLAKU</p>
+      {% endif %}
+    </div>
+  </article>
+</div>
+{% endblock %}

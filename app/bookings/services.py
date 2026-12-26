@@ -9,6 +9,7 @@ from django.utils import timezone
 from events.models import Event
 
 from .models import Booking
+from .notifications import notify_after_commit
 
 MAX_PER_BOOKING = 5
 
@@ -40,7 +41,7 @@ def create_booking(user, event_id, quantity):
     event.quota -= quantity
     event.save(update_fields=["quota", "updated_at"])
 
-    return Booking.objects.create(
+    booking = Booking.objects.create(
         user=user,
         event=event,
         quantity=quantity,
@@ -50,6 +51,8 @@ def create_booking(user, event_id, quantity):
         status=Booking.Status.PENDING,
         expires_at=timezone.now() + timedelta(minutes=settings.BOOKING_EXPIRY_MINUTES),
     )
+    notify_after_commit(booking, "created")
+    return booking
 
 
 def _apply_status(booking, new_status):
@@ -70,6 +73,9 @@ def _apply_status(booking, new_status):
 
     booking.status = new_status
     booking.save()
+    notify_after_commit(
+        booking, "paid" if new_status == Booking.Status.PAID else "cancelled"
+    )
     return booking
 
 

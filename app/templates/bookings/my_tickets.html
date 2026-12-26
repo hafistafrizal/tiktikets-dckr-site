@@ -44,6 +44,8 @@
         </dl>
 
         <p class="mt-2 text-xs text-slate-400">Dipesan {{ b.created_at|date:"j F Y, H:i" }} WIB</p>
+        <a href="{% url 'bookings:ticket_detail' b.pk %}"
+           class="mt-3 inline-block text-sm font-medium text-indigo-600 hover:underline">Lihat tiket &rarr;</a>
 
         {% if b.status == "pending" %}
           {% if b.is_expired %}
