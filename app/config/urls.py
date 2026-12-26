@@ -20,9 +20,12 @@ from django.contrib import admin
 from django.urls import include, path
 
 from events import views as event_views
+from api.main import api
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/", api.urls),
+    
     path("admin-panel/", include("config.panel_urls")),
     path("accounts/", include("accounts.urls")),
     path("events/", include("events.urls")),
