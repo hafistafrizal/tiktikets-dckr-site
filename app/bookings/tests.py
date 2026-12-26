@@ -354,6 +354,32 @@ class ViewTests(TestCase):
         self.client.force_login(self.staff)
         resp = self.client.get(reverse("panel:verify"), {"code": b.booking_code.lower()})
         self.assertContains(resp, b.booking_code)
+    
+    def test_qr_only_for_paid_owner(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        url = reverse("bookings:ticket_qr", args=[b.pk])
+
+        self.assertEqual(self.client.get(url).status_code, 302)  # belum login
+
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 404)  # masih pending
+
+        services.change_status(b.pk, S.PAID)
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/svg+xml")
+        self.assertIn(b"<svg", resp.content)
+
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)  # bukan pemilik
+
+    def test_ticket_page_shows_qr_only_when_paid(self):
+        b = services.create_booking(self.user, self.event.pk, 1)
+        self.client.force_login(self.user)
+        url = reverse("bookings:ticket_detail", args=[b.pk])
+        self.assertNotContains(self.client.get(url), "qr.svg")
+        services.change_status(b.pk, S.PAID)
+        self.assertContains(self.client.get(url), "qr.svg")
 
 
 class ConcurrencyTests(TransactionTestCase):

@@ -62,6 +62,8 @@
       <p class="mt-1 font-mono text-3xl font-bold tracking-widest">{{ booking.booking_code }}</p>
 
       {% if booking.status == "paid" %}
+        <img src="{% url 'bookings:ticket_qr' booking.pk %}"
+             alt="QR code tiket {{ booking.booking_code }}" class="mx-auto mt-4 h-40 w-40">
         <p class="mt-3 inline-block rounded-full border border-green-600 px-3 py-1 text-xs font-bold text-green-700">TIKET VALID</p>
         <p class="mt-2 text-xs text-slate-500">Tunjukkan kode ini saat masuk. Berlaku untuk {{ booking.quantity }} tiket.</p>
       {% else %}
