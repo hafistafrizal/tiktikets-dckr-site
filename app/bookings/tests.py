@@ -2,15 +2,19 @@ import threading
 import csv
 import io
 
+
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import connection
 from django.http import Http404
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.conf import settings
+from django.core import mail
+from django.core.mail.backends.base import BaseEmailBackend
 
 from events.tests import make_event
 from events.models import Category, Event
@@ -546,3 +550,89 @@ class ReportTests(TestCase):
         titles = [r[col["Judul"]] for r in rows]
         self.assertIn("'=1+1", titles)
         self.assertNotIn("=1+1", titles)
+
+class BrokenEmailBackend(BaseEmailBackend):
+    def send_messages(self, email_messages):
+        raise ConnectionError("SMTP mati")
+
+
+class NotificationTests(TestCase):
+    def setUp(self):
+        self.user = make_user("penerima")
+        self.event = make_event(capacity=10, price=100000, title="Konser Email")
+
+    def place(self, qty=2):
+        with self.captureOnCommitCallbacks(execute=True):
+            return services.create_booking(self.user, self.event.pk, qty)
+
+    def test_created_email(self):
+        b = self.place(2)
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, [self.user.email])
+        self.assertIn(b.booking_code, msg.subject)
+        self.assertIn("Konser Email", msg.body)
+        self.assertIn("Rp200.000", msg.body)
+        self.assertIn(
+            settings.SITE_URL + reverse("bookings:ticket_detail", args=[b.pk]), msg.body
+        )
+
+    def test_paid_email(self):
+        b = self.place()
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.change_status(b.pk, S.PAID)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("dikonfirmasi", mail.outbox[0].subject)
+
+    def test_cancel_email_and_refund_note(self):
+        b = self.place()
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.cancel_own_booking(b.pk, self.user)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("dibatalkan", mail.outbox[0].subject)
+        self.assertNotIn("pengembalian dana", mail.outbox[0].body)
+
+        paid = self.place()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.change_status(paid.pk, S.PAID)
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.change_status(paid.pk, S.CANCELLED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("pengembalian dana", mail.outbox[0].body)
+
+    def test_no_email_without_address(self):
+        nomail = User.objects.create_user("tanpaemail", password="x")
+        with self.captureOnCommitCallbacks(execute=True):
+            services.create_booking(nomail, self.event.pk, 1)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(EMAIL_BACKEND="bookings.tests.BrokenEmailBackend")
+    def test_email_failure_does_not_break_booking(self):
+        with self.assertLogs("bookings.notifications", level="ERROR"):
+            with self.captureOnCommitCallbacks(execute=True):
+                b = services.create_booking(self.user, self.event.pk, 1)
+        b.refresh_from_db()
+        self.assertEqual(b.status, S.PENDING)
+        self.event.refresh_from_db()
+        self.assertEqual(self.event.quota, 9)
+
+    def test_email_is_deferred_until_commit(self):
+        with self.captureOnCommitCallbacks() as callbacks:
+            services.create_booking(self.user, self.event.pk, 1)
+            self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 0)
+        callbacks[0]()
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_expiry_sends_cancel_email(self):
+        b = self.place(1)
+        mail.outbox.clear()
+        expire(b)
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("expire_bookings", stdout=io.StringIO())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("dibatalkan", mail.outbox[0].subject)
