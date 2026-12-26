@@ -1,4 +1,7 @@
 import threading
+import csv
+import io
+
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -10,6 +13,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from events.tests import make_event
+from events.models import Category, Event
+from events.reports import event_sales
 
 from . import services
 from .models import Booking
@@ -436,3 +441,108 @@ class ConcurrencyTests(TransactionTestCase):
         self.assertEqual(results.count("ditolak"), 3, results)
         event.refresh_from_db()
         self.assertEqual(event.quota, 10)
+
+class ReportTests(TestCase):
+    def setUp(self):
+        self.staff = make_user("admin2", is_staff=True)
+        self.user = make_user("pembeli2")
+        self.event = make_event(capacity=20, price=100000, title="Konser Laporan")
+
+        paid = services.create_booking(self.user, self.event.pk, 2)
+        services.change_status(paid.pk, S.PAID)
+        services.create_booking(self.user, self.event.pk, 1)  # menunggu
+        gone = services.create_booking(self.user, self.event.pk, 3)
+        services.change_status(gone.pk, S.CANCELLED)
+
+    def row_for(self, title):
+        return next(r for r in event_sales() if r.title == title)
+
+    def parse_csv(self, resp):
+        text = resp.content.decode("utf-8-sig")
+        data = list(csv.reader(io.StringIO(text), delimiter=";"))
+        col = {name: i for i, name in enumerate(data[0])}
+        return col, data[1:]
+
+    def make_festival(self):
+        return Event.objects.create(
+            category=Category.objects.create(name="Festival"),
+            title="Festival Uji",
+            location="Malang",
+            event_date=timezone.now() + timedelta(days=3),
+            price=0,
+            capacity=5,
+        )
+
+    def test_report_requires_staff(self):
+        for name in ("panel:report", "panel:report_csv"):
+            with self.subTest(name=name):
+                url = reverse(name)
+                self.assertEqual(self.client.get(url).status_code, 302)
+                self.client.force_login(self.user)
+                self.assertEqual(self.client.get(url).status_code, 403)
+                self.client.force_login(self.staff)
+                self.assertEqual(self.client.get(url).status_code, 200)
+                self.client.logout()
+
+    def test_numbers_per_event(self):
+        r = self.row_for("Konser Laporan")
+        self.assertEqual(r.paid_tickets, 2)
+        self.assertEqual(r.paid_revenue, 200000)
+        self.assertEqual(r.pending_tickets, 1)
+        self.assertEqual(r.cancelled_tickets, 3)
+        self.assertEqual(r.held, 3)
+
+    def test_event_without_bookings_is_zero(self):
+        make_event(title="Sepi")
+        r = self.row_for("Sepi")
+        self.assertEqual(
+            (r.paid_tickets, r.paid_revenue, r.pending_tickets, r.cancelled_tickets),
+            (0, 0, 0, 0),
+        )
+
+    def test_filters(self):
+        other = self.make_festival()
+        old = make_event(title="Sudah Lewat", days=-2)
+
+        self.assertEqual({e.pk for e in event_sales(category="festival")}, {other.pk})
+        self.assertEqual({e.pk for e in event_sales(q="Laporan")}, {self.event.pk})
+        self.assertIn(old.pk, {e.pk for e in event_sales(scope="past")})
+        self.assertNotIn(old.pk, {e.pk for e in event_sales(scope="upcoming")})
+        self.assertIn(self.event.pk, {e.pk for e in event_sales(scope="upcoming")})
+
+    def test_report_page_totals(self):
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("panel:report"))
+        self.assertEqual(resp.context["totals"]["paid_tickets"], 2)
+        self.assertEqual(resp.context["totals"]["paid_revenue"], 200000)
+        self.assertEqual(resp.context["totals"]["pending_tickets"], 1)
+        self.assertContains(resp, "Konser Laporan")
+
+    def test_csv_download(self):
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("panel:report_csv"))
+        self.assertTrue(resp["Content-Type"].startswith("text/csv"))
+        self.assertIn("attachment", resp["Content-Disposition"])
+        self.assertTrue(resp.content.startswith(b"\xef\xbb\xbf"))
+
+        col, rows = self.parse_csv(resp)
+        row = next(r for r in rows if r[col["Judul"]] == "Konser Laporan")
+        self.assertEqual(row[col["Tiket terjual (lunas)"]], "2")
+        self.assertEqual(row[col["Pendapatan (lunas)"]], "200000")
+        self.assertEqual(row[col["Tiket menunggu"]], "1")
+        self.assertEqual(row[col["Keterisian (%)"]], "15")
+
+    def test_csv_respects_filters(self):
+        self.make_festival()
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("panel:report_csv"), {"category": "festival"})
+        col, rows = self.parse_csv(resp)
+        self.assertEqual([r[col["Judul"]] for r in rows], ["Festival Uji"])
+
+    def test_csv_neutralizes_formulas(self):
+        make_event(title="=1+1")
+        self.client.force_login(self.staff)
+        col, rows = self.parse_csv(self.client.get(reverse("panel:report_csv")))
+        titles = [r[col["Judul"]] for r in rows]
+        self.assertIn("'=1+1", titles)
+        self.assertNotIn("=1+1", titles)
